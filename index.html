@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chatbot Demo – Nhận Diện Nguy Hiểm Online (A+B+E+F)</title>
+  <style>
+    body { font-family: Arial, sans-serif; background: #eef2f7; margin: 0; padding: 20px; }
+    .wrap { max-width: 1100px; margin: 0 auto; display: grid; grid-template-columns: 480px 1fr; gap: 20px; }
+    .panel { background: #fff; border-radius: 12px; padding: 16px; box-shadow: 0 4px 12px rgba(0,0,0,0.06); }
+    .chat-container { display:flex; flex-direction:column; height: 700px; }
+    .chat-header { background:#1976d2; color:#fff; padding:12px; border-radius:8px; text-align:center; font-weight:bold; }
+    .chat-box { padding:12px; background:#fafafa; flex:1; overflow:auto; margin-top:12px; border-radius:8px; }
+    .bot, .user { margin-bottom:10px; padding:10px 12px; border-radius:10px; max-width:80%; line-height:1.4; white-space:pre-wrap; }
+    .bot { background:#e3f2fd; align-self:flex-start; }
+    .user { background:#c8e6c9; align-self:flex-end; }
+    .input-area { display:flex; gap:8px; margin-top:12px; }
+    .risk-score { font-size:13px; background:#fff3cd; color:#7c5a00; padding:4px 8px; border-radius:6px; margin-top:4px; display:inline-block; }
+    .keywords { font-size:13px; margin-top:6px; }
+    mark { background: #ffcccc; padding:2px; border-radius:4px; }
+
+    #stats { line-height:1.6; font-size:14px; }
+    .scenario-box { margin-top:12px; padding:12px; border-radius:8px; background:#f1f8ff; border:1px solid #cce5ff; }
+    .scenario-btn { padding:8px 12px; background:#1976d2; color:#fff; border:none; border-radius:6px; cursor:pointer; margin-top:6px; }
+  
+/* MOBILE RESPONSIVE */
+@media (max-width: 768px){
+  .wrap { grid-template-columns: 1fr !important; }
+  .chat-container { height: 500px !important; }
+}
+
+/* BIG MOBILE BUTTONS */
+@media (max-width: 768px){
+  #sendBtn, .scenario-btn {
+    padding: 16px !important;
+    font-size: 18px !important;
+    border-radius: 10px !important;
+  }
+  #userInput {
+    padding: 16px !important;
+    font-size: 18px !important;
+  }
+  .input-area {
+    gap: 12px !important;
+  }
+}
+
+</style>
+</head>
+<body>
+  <div class="wrap">
+
+    <!-- CHATBOX -->
+    <div class="panel">
+      <div class="chat-container">
+        <div class="chat-header">Chatbot Demo – Nhận Diện Nguy Hiểm Online</div>
+        <div id="chatBox" class="chat-box"></div>
+
+        <div class="input-area">
+          <input id="userInput" type="text" placeholder="Nhập câu hỏi của bạn..." />
+          <button id="sendBtn">Gửi</button>
+        </div>
+
+        <button class="scenario-btn" onclick="generateScenario()">🎯 Tạo Tình Huống Thử Thách</button>
+        <div id="scenarioBox" class="scenario-box" style="display:none;"></div>
+      </div>
+    </div>
+
+    <!-- STATS PANEL -->
+    <div class="panel">
+      <h3>📊 Thống Kê Nhận Diện Tình Huống</h3>
+      <div id="stats">Chưa có dữ liệu.</div>
+    </div>
+
+  </div>
+
+<script>
+// ==============================================
+//  A + B + E + F TÍCH HỢP TẠI ĐÂY
+// ==============================================
+
+// Dữ liệu thống kê (E)
+let stats = {
+  meet: 0, photos: 0, info: 0, kidnap: 0, money: 0, gift: 0, grooming: 0, otp: 0,
+  hack: 0, fakeTeacher: 0, fakeFriend: 0, seduce: 0, blackmail: 0, stalk: 0,
+  job: 0, game: 0, escort: 0, fakeOffer: 0, privacy: 0, sexual: 0, unknown: 0
+};
+
+function updateStats(category) {
+  if (stats[category] !== undefined) stats[category]++;
+  else stats.unknown++;
+
+  let html = "";
+  for (const key in stats) {
+    if (stats[key] > 0)
+      html += `<strong>${key}</strong>: ${stats[key]} lần<br>`;
+  }
+  if (html === "") html = "Chưa có dữ liệu.";
+  document.getElementById('stats').innerHTML = html;
+}
+
+// Highlight từ khóa nguy hiểm (B)
+function highlightKeywords(text, keywords) {
+  let result = text;
+  keywords.forEach(k => {
+    const regex = new RegExp(k, "gi");
+    result = result.replace(regex, `<mark>${k}</mark>`);
+  });
+  return result;
+}
+
+// Điểm nguy hiểm (A)
+function riskScore(category) {
+  const levels = {
+    meet: 7, photos: 6, info: 8, kidnap: 10, money: 6, gift: 5, grooming: 7,
+    otp: 9, hack: 8, fakeTeacher: 8, fakeFriend: 7, seduce: 7, blackmail: 9,
+    stalk: 8, job: 5, game: 4, escort: 7, fakeOffer: 4, privacy: 3, sexual: 10,
+    unknown: 2
+  };
+  return levels[category] || 1;
+}
+
+// Bộ từ khóa + phân loại
+const mapping = [
+  {k: ['gặp', 'gặp mặt', 'hẹn gặp', 'gặp trực tiếp'], cat: 'meet'},
+  {k: ['gửi ảnh', 'yêu cầu ảnh', 'ảnh riêng'], cat: 'photos'},
+  {k: ['địa chỉ', 'số điện thoại', 'thông tin cá nhân', 'trường học'], cat: 'info'},
+  {k: ['bắt cóc', 'đe dọa', 'bị dọa'], cat: 'kidnap'},
+  {k: ['nạp thẻ', 'chuyển tiền', 'momo', 'hoàn tiền'], cat: 'money'},
+  {k: ['quà tặng', 'nhận quà', 'gift'], cat: 'gift'},
+  {k: ['groom', 'nịnh', 'thân thiết nhanh'], cat: 'grooming'},
+  {k: ['otp', 'mã xác nhận'], cat: 'otp'},
+  {k: ['link', 'liên kết', 'url lạ'], cat: 'hack'},
+  {k: ['giả giáo viên', 'giả danh thầy cô'], cat: 'fakeTeacher'},
+  {k: ['giả danh bạn', 'giả bạn bè'], cat: 'fakeFriend'},
+  {k: ['tán tỉnh', 'thả thính'], cat: 'seduce'},
+  {k: ['tống tiền', 'đòi tiền'], cat: 'blackmail'},
+  {k: ['theo dõi', 'vị trí'], cat: 'stalk'},
+  {k: ['việc làm', 'làm thêm'], cat: 'job'},
+  {k: ['game', 'tài khoản game'], cat: 'game'},
+  {k: ['đưa về', 'đón hộ'], cat: 'escort'},
+  {k: ['ưu đãi', 'miễn phí 100%'], cat: 'fakeOffer'},
+  {k: ['riêng tư', 'public'], cat: 'privacy'},
+  {k: ['nhạy cảm', 'quấy rối'], cat: 'sexual'}
+];
+
+// Câu trả lời mẫu
+const responses = {
+  meet:["Không gặp người lạ ngoài đời – nguy hiểm!"],
+  photos:["Không gửi ảnh riêng tư cho bất kỳ ai."],
+  info:["Thông tin cá nhân phải luôn được bảo vệ."],
+  kidnap:["Dừng tương tác, báo ngay cho người lớn!"],
+  money:["Nạp thẻ hay chuyển tiền đều là lừa đảo."],
+  gift:["Quà miễn phí online thường có bẫy."],
+  grooming:["Đừng tin người quá thân dù mới quen."],
+  otp:["Không chia sẻ mã OTP!"],
+  hack:["Không bấm vào link lạ."],
+  fakeTeacher:["Giáo viên thật không xin mật khẩu."],
+  fakeFriend:["Có thể bạn bè bị hack tài khoản."],
+  seduce:["Cẩn thận với hành vi dụ dỗ tình cảm."],
+  blackmail:["Tống tiền online là phạm pháp – báo ngay!"],
+  stalk:["Không chia sẻ vị trí hoặc lịch trình."],
+  job:["Việc nhẹ lương cao thường là bẫy."],
+  game:["Không đưa mật khẩu game cho người lạ."],
+  escort:["Không đi theo người không quen biết."],
+  fakeOffer:["Ưu đãi quá tốt để là thật – cẩn trọng."],
+  privacy:["Hãy đặt tài khoản ở chế độ riêng tư."],
+  sexual:["Không gửi nội dung nhạy cảm – báo ngay!"],
+  unknown:["Bạn mô tả cụ thể hơn nhé."]
+};
+
+// ==============================================
+//  DEMO REPLY (TÍCH HỢP A+B+E)
+// ==============================================
+function analyzeMessage(message) {
+  const m = message.toLowerCase();
+  let category = 'unknown';
+  let matchedKeywords = [];
+
+  for (const map of mapping) {
+    for (const kw of map.k) {
+      if (m.includes(kw)) {
+        category = map.cat;
+        matchedKeywords.push(kw);
+      }
+    }
+  }
+
+  updateStats(category);
+  const score = riskScore(category);
+  const reply = responses[category][0];
+
+  return {
+    category,
+    reply,
+    score,
+    highlighted: highlightKeywords(message, matchedKeywords)
+  };
+}
+
+// ==============================================
+//  F – TẠO TÌNH HUỐNG THỬ THÁCH
+// ==============================================
+const scenarios = [
+  "Một người lạ bảo em gửi ảnh để xác minh danh tính.",
+  "Bạn online rủ em gặp mặt ở quán cafe lạ.",
+  "Em nhận được link để nhận quà iPhone 15.",
+  "Một người tự xưng thầy giáo xin mã OTP.",
+  "Họ đe dọa bắt cóc nếu em không trả lời." 
+];
+
+function generateScenario() {
+  const s = scenarios[Math.floor(Math.random()*scenarios.length)];
+  const box = document.getElementById('scenarioBox');
+  box.style.display = "block";
+  box.textContent = s;
+}
+
+// ==============================================
+//  CHAT FUNCTIONS
+// ==============================================
+function appendUser(text) {
+  const d = document.createElement('div');
+  d.className = 'user';
+  d.innerHTML = text;
+  chatBox.appendChild(d);
+  chatBox.scrollTop = chatBox.scrollHeight;
+}
+
+function appendBot(text) {
+  const d = document.createElement('div');
+  d.className = 'bot';
+  d.innerHTML = text;
+  chatBox.appendChild(d);
+  chatBox.scrollTop = chatBox.scrollHeight;
+}
+
+async function sendMessage() {
+  const text = userInput.value.trim();
+  if (!text) return;
+
+  appendUser(text);
+  userInput.value = '';
+
+  const result = analyzeMessage(text);
+
+  appendBot(
+    `${result.reply}\n\n👉 <u>Từ khóa nguy hiểm phát hiện</u>: ${result.highlighted}` +
+    `\n🔎 <span class='risk-score'>Mức độ nguy hiểm: ${result.score}/10</span>`
+  );
+}
+
+sendBtn.addEventListener('click', sendMessage);
+userInput.addEventListener('keydown', e => { if (e.key === 'Enter') sendMessage(); });
+appendBot('Xin chào! Tôi sẽ giúp bạn nhận diện hành vi nguy hiểm online.');
+</script>
+
+</body>
+</html>
